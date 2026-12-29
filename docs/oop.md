@@ -2,24 +2,24 @@
 
 ## Design principle
 
-TSN keeps TypeScript-like syntax and layers a Rust-like semantic model on top
-of it:
+TSN keeps TypeScript-like syntax and layers a Rust-like semantic model on top of
+it:
 
 - A **class** is data plus behavior: a `struct` with an `impl` block.
 - An **interface** is a contract with optional default behavior: a `trait`.
-- **Implementation inheritance is not allowed.** There is no `extends` between
-  classes.
-- Code reuse happens through **composition** and **interfaces**, not class
-  hierarchies.
+- **Implementation inheritance is not allowed.** There is no `class ... extends`
+  between classes.
+- Code reuse happens through **composition** and **interfaces**.
+- `interface A extends B` means **supertrait composition** (behavior contract
+  only); `class C implements A` means **trait conformance**.
+- All member access uses `.` (never `::`). Output uses `console.log(...)`.
+- Type names follow the TSN type system: `number` is an alias of `f64`;
+  `iN`, `uN`, `fN` are also available (see [syntax.md](syntax.md)).
 
-This removes fragile base classes, diamond inheritance, constructor chaining and
-complex object layouts, while keeping a familiar TypeScript-like surface.
+This removes fragile base classes, diamond inheritance of state, constructor
+chaining and complex object layouts.
 
 ## Classes: struct + impl
-
-A TSN class declares fields, a constructor and methods. It behaves like a Rust
-`struct` with an `impl` block: the instance owns its data (see
-[memory.md](memory.md)), and methods are functions that receive `this`.
 
 TSN:
 
@@ -34,7 +34,7 @@ class User {
     }
 
     public introduce(): void {
-        print(this.name);
+        console.log(this.name);
     }
 }
 ```
@@ -61,27 +61,87 @@ impl User {
 ### Semantics
 
 - `class User` maps to `struct User` + `impl User`.
-- `constructor(...)` maps to an associated function `User::new(...) -> Self`.
-- `this` in TSN maps to `self` in Rust.
-- Fields are owned by the instance. Moving the instance moves its fields.
-- Visibility: `private` limits access to the class body; `public` exposes it.
-  Since there is no inheritance, `protected` has no meaning and is rejected.
-- The constructor is responsible for initializing every field.
+- `this` in TSN maps to Rust `self`.
+- Visibility is **public by default**. Supported modifiers:
+  - `public` — accessible from outside.
+  - `private` — accessible only inside the class body.
+  - `readonly` — field can be assigned during construction but not mutated
+    afterwards.
+  - `protected` is **not supported** (there is no inheritance) and is a
+    compile error.
+- The constructor initializes `readonly` and private fields.
 - There is no `super`, because classes never have a parent class.
 
-### Instance creation
+### Constructors
 
-TSN keeps TypeScript-style `new`:
+- Primary constructor is invoked as `User.new(...)` (not `new User(...)`).
+- **Multiple named constructors are supported**, invoked as
+  `User.<name>(...)`, e.g. `User.fromJson(...)`, `User.withAge(...)`.
+- All constructors create an instance of the class; named constructors are
+  associated constructors rather than free factory functions.
+
+Proposed declaration syntax (TBD):
 
 ```tsn
-let user = new User("An", 20);
-user.introduce();
+class User {
+    private name: string;
+    private age: u8;
+
+    constructor(name: string, age: u8) {
+        this.name = name;
+        this.age = age;
+    }
+
+    constructor fromJson(json: string) {
+        // ...
+    }
+}
+
+const u1 = User.new("An", 20);
+const u2 = User.fromJson(json);
 ```
 
-`new User(args...)` is lowered to `User::new(args...)`.
+Rust equivalent: associated functions `User::new(...)`, `User::from_json(...)`
+both returning `Self`; in TSN they are called with `.`.
 
-> **TBD:** whether `new` is sugar only, or whether class instances can also be
-> constructed with an explicit associated constructor such as `User.new(...)`.
+> **TBD:** exact declaration syntax for named constructors (`constructor name(...)`
+> vs another marker). Invocation is decided as `User.<name>(...)`.
+
+### Object / array / class instance semantics
+
+Object literals, arrays and class instances are shared reference values:
+
+- Mutating a field through one reference is visible through all references to
+  the same object.
+- Reassigning a variable or parameter only rebinds that local reference; it
+  does not change what other references point to.
+- `const` prevents reassigning the binding but does not prevent field mutation
+  (unless the field is `readonly`).
+
+```tsn
+interface User {
+    name: string;
+}
+
+function mutateUser(u: User): void {
+    u.name = "Mới"; // mutates the shared object -> visible outside
+}
+
+function reassignUser(u: User): void {
+    u = { name: "Khác" }; // only rebinds the local reference
+}
+
+const user: User = { name: "Cũ" };
+
+mutateUser(user);
+console.log(user.name); // "Mới"
+
+reassignUser(user);
+console.log(user.name); // "Mới"
+```
+
+See [memory.md](memory.md#object--array--class-instance-references) for the
+memory-safety implications and open questions.
 
 ## Interfaces: traits
 
@@ -95,7 +155,7 @@ interface Animal {
     sound(): string;
 
     eat(): void {
-        print("Eating...");
+        console.log("Eating...");
     }
 }
 
@@ -127,24 +187,180 @@ impl Animal for Dog {
 ### Semantics
 
 - `interface` maps to a Rust `trait`.
-- A method with a body is a default method, equivalent to a default trait
-  method.
+- A method with a body is a default method (`trait` default method).
 - `class Dog implements Animal` maps to `impl Animal for Dog`.
 - A class must implement every interface method that has no default body.
   Default methods may be overridden.
-- Interfaces cannot declare fields or constructors.
-- A class may implement multiple interfaces.
-- Using an interface as a value type requires dynamic dispatch (vtable / fat
-  pointer) or monomorphization for generic bounds — an implementation detail
-  to be decided per backend.
-- Multiple interface composition is allowed:
+- Interfaces cannot declare fields, constructors or state.
+- A class may implement multiple interfaces:
   `class Dog implements Eatable, Runnable`.
+- Using an interface as a value type requires dynamic dispatch (vtable / fat
+  pointer) or monomorphization for generic bounds (implementation detail per
+  backend).
 
-### Interface inheritance (proposed)
+## Supertraits: interface extends interface
 
-`interface A extends B` is proposed to mean a Rust supertrait: `A` requires all
-of `B`'s methods and can add more. It inherits behavior contracts only, never
-state. This remains *TBD* until confirmed.
+`interface A extends B` means `A` requires everything `B` requires (Rust
+supertrait). It inherits behavior contracts and default methods only — never
+fields or state. `extends` is **only** valid between interfaces.
+
+### Multiple supertraits
+
+```tsn
+interface Animal {
+    sound(): string;
+}
+
+interface Runnable {
+    run(): void;
+}
+
+interface Dog extends Animal, Runnable {
+    bark(): void;
+}
+```
+
+A class implementing `Dog` must provide `sound()`, `run()` and `bark()`:
+
+```tsn
+class GoldenRetriever implements Dog {
+    sound(): string {
+        return "Woof";
+    }
+
+    run(): void {
+        console.log("Running");
+    }
+
+    bark(): void {
+        console.log("Barking");
+    }
+}
+```
+
+### Supertraits with default methods
+
+```tsn
+interface Animal {
+    sound(): string;
+
+    introduce(): void {
+        console.log(this.sound());
+    }
+}
+
+interface Pet extends Animal {
+    play(): void;
+}
+
+class Dog implements Pet {
+    sound(): string {
+        return "Woof";
+    }
+
+    play(): void {
+        console.log("Playing");
+    }
+}
+```
+
+`Dog` automatically gets `introduce()` through `Pet extends Animal`. The
+compiler resolves inherited default methods from the supertrait chain.
+
+### Multi-level supertraits
+
+```tsn
+interface Entity {
+    id(): number;
+}
+
+interface Serializable extends Entity {
+    serialize(): string;
+}
+
+interface Persistable extends Serializable {
+    save(): void;
+}
+
+class User implements Persistable {
+    id(): number {
+        return 1;
+    }
+
+    serialize(): string {
+        return "{}";
+    }
+
+    save(): void {
+        console.log("Saved");
+    }
+}
+```
+
+Chain: `Entity` → `Serializable` → `Persistable` → `User`.
+
+### Generic supertraits
+
+```tsn
+interface Comparable<T> {
+    compare(ref other: T): number;
+}
+
+interface Sortable<T> extends Comparable<T> {
+    sortKey(): number;
+}
+```
+
+`Sortable<T>` requires implementors to also satisfy `Comparable<T>`.
+(Parameter borrow syntax `ref other: T` maps to Rust `&T`; see
+[syntax.md](syntax.md#parameter-passing-modes).)
+
+### Supertrait rules
+
+| Rule                                   | Decision                        |
+| -------------------------------------- | ------------------------------- |
+| Multiple supertraits                   | Allowed                         |
+| Circular inheritance                   | Forbidden (compile error)       |
+| Generic supertraits (`extends Foo<T>`) | Allowed                         |
+| Default methods                        | Allowed                         |
+| Field inheritance                      | Not allowed                     |
+| State inheritance                      | Not allowed                     |
+| Method implementation inheritance      | Allowed via default methods only |
+| Override default method                | Allowed                         |
+| Associated types                       | Allowed (syntax TBD)            |
+| `class extends class`                  | Forbidden (compile error)       |
+
+### Default method conflicts
+
+If two supertraits provide a default method with the same name/signature, the
+compiler must **not** silently pick one. The implementing class must provide its
+own implementation.
+
+```tsn
+interface A {
+    hello(): void {
+        console.log("Hello A");
+    }
+}
+
+interface B {
+    hello(): void {
+        console.log("Hello B");
+    }
+}
+
+interface C extends A, B {}
+
+// Compiler requires an explicit implementation to resolve ambiguity:
+class Example implements C {
+    hello(): void {
+        console.log("Hello Example");
+    }
+}
+```
+
+If a class implements `C` without implementing `hello()`, it is a compile
+error.
 
 ## No implementation inheritance
 
@@ -163,12 +379,11 @@ class Dog extends Animal { // ERROR: class inheritance is not supported
 }
 ```
 
-Instead, describe capabilities with interfaces and share code with
-composition:
+Instead, describe capabilities with interfaces:
 
 ```tsn
 class Animal {
-    protected name: string; // NOTE: `protected` is rejected; use private
+    private name: string;
 
     constructor(name: string) {
         this.name = name;
@@ -185,29 +400,27 @@ interface Runnable {
 
 class Dog implements Eatable, Runnable {
     eat(): void {
-        print("Dog eating");
+        console.log("Dog eating");
     }
 
     run(): void {
-        print("Dog running");
+        console.log("Dog running");
     }
 }
 ```
 
-> Note: because `protected` is rejected, the `name` field in the example above
-> should be `private`.
+> Note: the legacy example used `protected name`; `protected` is rejected.
+> Use `private` here.
 
 ## Composition
 
 When one class needs another's behavior, it owns or references an instance of
 that class as a field and delegates explicitly.
 
-TSN:
-
 ```tsn
 class Engine {
     start(): void {
-        print("Engine started");
+        console.log("Engine started");
     }
 }
 
@@ -242,42 +455,56 @@ impl Car {
 }
 ```
 
-The field is owned by `Car`; constructing a `Car` moves the `Engine` into it.
-
 ## Compiler mapping summary
 
-| TSN construct                         | Rust equivalent                              |
-| ------------------------------------- | -------------------------------------------- |
-| `class Name { ... }`                  | `struct Name { ... }` + `impl Name { ... }`  |
-| field `private x: T`                  | private field `x: T`                         |
-| `constructor(...)`                    | `fn new(...) -> Self`                        |
-| method `f(...)`                       | `fn f(&self, ...)` (receiver rules *TBD*)    |
-| `interface I { ... }`                 | `trait I { ... }`                            |
-| interface method with body            | default trait method                         |
-| `class C implements I`                | `impl I for C`                               |
-| `class C extends P`                   | **not supported** (compile error)            |
-| composition field `engine: Engine`    | struct field `engine: Engine`                |
-| `this`                                | `self`                                       |
+| TSN construct                              | Rust equivalent                                  |
+| ------------------------------------------ | ------------------------------------------------ |
+| `class Name { ... }`                       | `struct Name { ... }` + `impl Name { ... }`      |
+| field `private x: T`                       | private field `x: T`                             |
+| `readonly` field                           | immutable field / `pub` getter                   |
+| `constructor(...)`                         | associated fn `Name::new(...) -> Self`           |
+| named constructor `fromJson(...)`          | associated fn `Name::from_json(...) -> Self`     |
+| `User.new(...)` / `User.fromJson(...)`     | `User::new(...)` / `User::from_json(...)`        |
+| method `f(...)`                            | `fn f(&self, ...)` (receiver rules *TBD*)        |
+| `interface I { ... }`                      | `trait I { ... }`                                |
+| interface method with body                 | default trait method                             |
+| `interface A extends B`                    | `trait A: B`                                     |
+| `interface A extends B, C`                 | `trait A: B + C`                                 |
+| `interface A<T> extends B<T>`              | `trait A<T>: B<T>`                               |
+| `class C implements I`                     | `impl I for C`                                   |
+| `class C extends P`                        | **not supported** (compile error)                |
+| composition field `engine: Engine`         | struct field `engine: Engine`                    |
+| `this`                                     | `self`                                           |
+| member access `obj.member` / `Type.fn()`   | `.` for fields/methods; associated items use `::` in Rust, `.` in TSN |
+| `console.log(x)`                           | `print` / `println!` (runtime/builtin)           |
+| `number`                                   | `f64`                                            |
 
 ## Open questions
 
-1. **Instance semantics:** is a class value a Rust-style value type (owned,
-   moved by default), or a heap reference? Mapping to `struct + impl` implies
-   value semantics. If shared references are needed, they should be explicit
-   (e.g. `ref<T>` / `Box<T>`), not implicit like TypeScript classes.
-2. **Constructor syntax:** `new User(...)` sugar only, or also
-   `User.new(...)`? Are multiple constructors allowed (named constructors), or
-   exactly one `constructor`?
-3. **Method receivers and mutability:** do methods implicitly take `&self`, or
-   does TSN distinguish `&self`/`&mut self` via a `mut` marker? Are fields
-   mutable by default (TypeScript style) or immutable unless marked `mut`
-   (Rust style)?
-4. **Field visibility default:** `public` by default (TypeScript) or `private`
-   by default? Is `readonly` supported?
-5. **Interface inheritance:** confirm `interface A extends B` as supertrait.
-6. **Dispatch:** how are interface values represented? Dynamic dispatch by
-   default (trait objects) with generic monomorphization later, or the reverse?
-7. **Generics:** generic classes/interfaces (monomorphized like Rust) are not
-   specified yet.
-8. **Type names:** settle the primitive type set. Examples use `u8`, `i32`,
-   `i64`, `bool`, `string`, `void`; `number` from TypeScript is not used.
+1. **Reference semantics vs Rust aliasing:** the object/array/class example
+   specifies shared reference mutation (TS-like), while the memory model is
+   Rust-like ownership/borrowing. In particular, a plain `value: User`
+   parameter can mutate the shared object in the example, even though
+   `mut ref` is defined as the only mutable borrow. The exact rule for how
+   `value` / `mov` / `ref` / `mut ref` interact with reference-type instances
+   must be specified before implementing the borrow checker.
+2. **`value: T` on reference types:** does it shallow-copy the reference
+   handle (aliasing the same object, as the `mutateUser` example implies) or
+   deep-clone the object via `Clone`? What requires `Clone` for class/array
+   types?
+3. **Method receiver mutability:** how does a method declare whether it takes
+   `this` as immutable borrow, mutable borrow, or moves `this`? Is field
+   mutation allowed only in `mut` methods? Syntax is *TBD*.
+4. **Named constructor declaration syntax:** invocation is `User.<name>(...)`;
+   declaration form is *TBD*.
+5. **Associated types:** allowed by decision, but syntax and constraints are
+   *TBD*.
+6. **Generic interfaces and dispatch:** syntax for `class C implements I<T>`,
+   monomorphization vs trait objects, and object-safety rules for generic
+   methods/interfaces are *TBD*.
+7. **Object literals and structural typing:** the example uses
+   `const user: User = { name: "Cũ" }` with `interface User`. Whether
+   interfaces are implemented nominally (`implements`) or structurally for
+   object literals (or both) is *TBD*.
+8. **`readonly` with shared references:** is `readonly` enforced through all
+   references/aliases at compile time?

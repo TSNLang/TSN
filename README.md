@@ -33,8 +33,9 @@ globals, modules/imports, closures, optimization passes, other backends.
 ## Documentation
 
 - [docs/README.md](docs/README.md) — documentation index
-- [docs/oop.md](docs/oop.md) — OOP design: class = struct + impl, interface = trait, no implementation inheritance, composition
-- [docs/memory.md](docs/memory.md) — memory safety model (ownership, moves, borrowing, RAII)
+- [docs/syntax.md](docs/syntax.md) — primitive types, `let`/`const`, parameter modes, member access, `console.log`
+- [docs/oop.md](docs/oop.md) — OOP design: class = struct + impl, interface = trait, supertraits, no implementation inheritance, composition
+- [docs/memory.md](docs/memory.md) — memory safety model (ownership, moves, parameter modes, borrowing, RAII, reference types)
 
 ## Requirements
 

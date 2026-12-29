@@ -1,8 +1,12 @@
 # TSN Documentation
 
-- [Object-Oriented Programming](oop.md) — classes as `struct + impl`, interfaces
-  as traits, no implementation inheritance, composition for code reuse.
-- [Memory Safety](memory.md) — Rust-like ownership, moves, borrowing and RAII.
+- [Syntax and Core Conventions](syntax.md) — primitive types, bindings,
+  parameter modes, member access and output.
+- [Object-Oriented Programming](oop.md) — classes as `struct + impl`,
+  interfaces as traits, supertraits, no implementation inheritance,
+  composition.
+- [Memory Safety](memory.md) — ownership, moves, borrowing, RAII and
+  reference-type behavior.
 - [Project README](../README.md) — compiler status, CLI, architecture and build
   instructions.
 
