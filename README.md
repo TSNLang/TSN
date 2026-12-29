@@ -30,6 +30,12 @@ Language subset supported now:
 Not yet implemented: strings, structs/classes, arrays, generics, casts,
 globals, modules/imports, closures, optimization passes, other backends.
 
+## Documentation
+
+- [docs/README.md](docs/README.md) — documentation index
+- [docs/oop.md](docs/oop.md) — OOP design: class = struct + impl, interface = trait, no implementation inheritance, composition
+- [docs/memory.md](docs/memory.md) — memory safety model (ownership, moves, borrowing, RAII)
+
 ## Requirements
 
 - Go 1.23+
