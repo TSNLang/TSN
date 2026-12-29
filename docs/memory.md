@@ -116,7 +116,8 @@ types** — shared mutable handles to a heap allocation, like TypeScript.
 - `const` only prevents reassigning the binding; property mutation is still
   allowed (unless the field is `readonly`).
 
-Decided example:
+Decided example (object-literal typing itself remains TBD — see
+[oop.md](oop.md#open-questions)):
 
 ```tsn
 interface User {

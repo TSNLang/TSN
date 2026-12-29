@@ -77,19 +77,21 @@ Methods use the same parameter modes for ordinary parameters. The receiver
 
 Use sugar **or** explicit receiver syntax for a method declaration, never both
 for the same method. Static methods are declared with `static` and called via
-the type name (`Counter.new(...)`); static and instance methods may share a
+the type name (`Counter.reset()`); static and instance methods may share a
 name.
 
-## Member access
+## Object creation and member access
 
-TSN uses `.` for **all** member access: fields, methods, constructors, named
-constructors, static/associated functions, and namespaced builtins. There is
-no `::` operator.
+- Primary constructor uses TypeScript-style `new Type(...)`.
+- Named factories are ordinary `static` methods called via the type name.
+- TSN uses `.` for **all** member access: fields, methods, static factories,
+  static/associated functions, and namespaced builtins. There is no `::`
+  operator.
 
 ```tsn
 console.log("Hello");
 
-const user = User.new("An", 20);
+const user = new User("An", 20);
 const copy = User.fromJson(json);
 user.introduce();
 ```

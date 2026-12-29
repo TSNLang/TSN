@@ -72,15 +72,18 @@ impl User {
 - The constructor initializes `readonly` and private fields.
 - There is no `super`, because classes never have a parent class.
 
-### Constructors
+### Constructors and named factories
 
-- Primary constructor is invoked as `User.new(...)` (not `new User(...)`).
-- **Multiple named constructors are supported**, invoked as
-  `User.<name>(...)`, e.g. `User.fromJson(...)`, `User.withAge(...)`.
-- All constructors create an instance of the class; named constructors are
-  associated constructors rather than free factory functions.
+**Decided:** keep TypeScript-style `new Type(...)` for the primary constructor.
 
-Proposed declaration syntax (TBD):
+| TSN syntax                  | Meaning                          |
+| --------------------------- | -------------------------------- |
+| `new User(...)`             | Call the primary constructor     |
+| `User.fromJson(...)`        | Call a static named factory      |
+| `User.withDefaultAge(...)`  | Call a static named factory      |
+| `user.introduce()`          | Call an instance method          |
+
+Primary constructor:
 
 ```tsn
 class User {
@@ -92,22 +95,35 @@ class User {
         this.age = age;
     }
 
-    constructor fromJson(json: string) {
-        // ...
+    static fromJson(json: string): User {
+        // Parse JSON and create User
+    }
+
+    static withDefaultAge(name: string): User {
+        return new User(name, 18);
+    }
+
+    introduce(): void {
+        console.log(this.name);
     }
 }
 
-const u1 = User.new("An", 20);
-const u2 = User.fromJson(json);
+let user1 = new User("Alice", 20);
+let user2 = User.fromJson(json);
+let user3 = User.withDefaultAge("Bob");
 ```
 
-Rust equivalent: associated functions `User::new(...)`, `User::from_json(...)`
-both returning `Self`; in TSN they are called with `.`.
+Rules:
 
-> **TBD:** declaration syntax for named constructors (`constructor name(...)`
-> vs `static name(): User` returning `Self`). Some drafts use
-> `static new()` + `new Counter()`; that conflicts with the decided
-> `Type.new(...)` invocation. See open questions.
+- `new User(...)` invokes the primary `constructor(...)`.
+- Named factories are ordinary **static methods** returning the class type; no
+  separate constructor declaration syntax is needed.
+- Static factories are invoked via the type name with `.`:
+  `User.fromJson(...)`, `User.withDefaultAge(...)`.
+- `new` only creates an instance; it does **not** imply garbage collection.
+  Ownership and borrowing are still checked by the compiler.
+- Rust mapping: `new User(...)` maps to `User::new(...)`;
+  `User.fromJson(...)` maps to `User::from_json(...)` returning `Self`.
 
 ### Object / array / class instance semantics
 
@@ -206,7 +222,7 @@ class Counter {
 Usage:
 
 ```tsn
-let counter = Counter.new();
+let counter = new Counter();
 
 let value = counter.getValue();  // immutable borrow
 
@@ -231,19 +247,26 @@ are resolved by the call receiver and live in separate namespaces:
 
 ```tsn
 class Counter {
-    static new(): Counter {
-        return Counter { value: 0 };
+    private value: number;
+
+    constructor() {
+        this.value = 0;
     }
 
-    static reset(counter: mut ref Counter): void {
-        counter.value = 0;
+    static reset(): Counter {
+        return new Counter();
     }
 
-    reset(): void { ... } // instance method with same name is allowed
+    mut reset(): void {
+        this.value = 0;
+    }
 }
+
+let counter = Counter.reset(); // static method
+counter.reset();               // instance method
 ```
 
-- Static call: `Counter.new(...)` (callee is a type name).
+- Static call: `Counter.reset()` (callee is a type name).
 - Instance call: `counter.reset()` (callee is a value).
 - Duplicate declarations within the same namespace remain an error.
 
@@ -609,8 +632,9 @@ impl Car {
 | field `private x: T`                       | private field `x: T`                             |
 | `readonly` field                           | immutable field / `pub` getter                   |
 | `constructor(...)`                         | associated fn `Name::new(...) -> Self`           |
-| named constructor `fromJson(...)`          | associated fn `Name::from_json(...) -> Self`     |
-| `User.new(...)` / `User.fromJson(...)`     | `User::new(...)` / `User::from_json(...)`        |
+| `new User(...)`                            | `User::new(...)`                                 |
+| `static fromJson(...): User`               | associated fn `User::from_json(...) -> Self`     |
+| `User.fromJson(...)`                       | `User::from_json(...)`                           |
 | `method(ref this, ...)` / `method(...)`    | `fn method(&self, ...)`                          |
 | `method(mut ref this, ...)` / `mut method(...)` | `fn method(&mut self, ...)`                 |
 | `method(this, ...)`                        | `fn method(self, ...)`                           |
@@ -631,23 +655,20 @@ impl Car {
 
 ## Open questions
 
-1. **Named constructor declaration syntax:** invocation is `User.<name>(...)`;
-   declaration may be `constructor name(...)` or `static name(): User` returning
-   `Self`. Draft snippets using `static new()` + `new Counter()` conflict with
-   the decided `Type.new(...)` form and need reconciling.
-2. **Object literals and structural typing:** the example uses
+1. **Object literals and structural typing:** the example uses
    `const user: User = { name: "Cũ" }` with `interface User`. Whether
    interfaces are implemented nominally (`implements`) or structurally for
-   object literals (or both) is *TBD*.
-3. **Associated types:** allowed by decision, but syntax and constraints are
+   object literals (or both) is *TBD*. Do not use object literals for classes
+   with private fields as a canonical example until this is decided.
+2. **Associated types:** allowed by decision, but syntax and constraints are
    *TBD*.
-4. **Generic interfaces and dispatch:** syntax for `class C implements I<T>`,
+3. **Generic interfaces and dispatch:** syntax for `class C implements I<T>`,
    monomorphization vs trait objects, and object-safety rules for generic
    methods/interfaces are *TBD*.
-5. **`readonly` with shared references:** is `readonly` enforced through all
+4. **`readonly` with shared references:** is `readonly` enforced through all
    references/aliases at compile time?
-6. **Static and instance same-name resolution details:** decided allowed;
+5. **Static and instance same-name resolution details:** decided allowed;
    resolution rules on edge cases (shadowing in expressions, interface static
    methods) remain to be formalized.
-7. **`mut ref this` on interface default methods** and receiver variance for
+6. **`mut ref this` on interface default methods** and receiver variance for
    supertrait default methods need compiler-level specification.
