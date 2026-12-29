@@ -1,0 +1,15 @@
+// Sum of squares 1..10, printed at runtime.
+function square(n: i64): i64 {
+    return n * n;
+}
+
+function main(): i32 {
+    let total: i64 = 0;
+    let i: i64 = 1;
+    while (i <= 10) {
+        total = total + square(i);
+        i = i + 1;
+    }
+    println(total);
+    return 0;
+}
