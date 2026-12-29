@@ -64,8 +64,21 @@ function consume(mov user: User): void {
 }
 ```
 
-Methods use the same parameter modes. Receiver (`this`) mutability syntax is
-still open — see the open questions in [memory.md](memory.md).
+Methods use the same parameter modes for ordinary parameters. The receiver
+`this` has its own forms (see [oop.md](oop.md#methods-and-receivers)):
+
+| Syntax                     | Meaning                | Rust equivalent |
+| -------------------------- | ---------------------- | --------------- |
+| `method(...)`              | immutable receiver sugar | `&self`       |
+| `method(ref this, ...)`    | immutable receiver     | `&self`         |
+| `mut method(...)`          | mutable receiver sugar | `&mut self`     |
+| `method(mut ref this, ...)` | mutable receiver      | `&mut self`     |
+| `method(this, ...)`        | move receiver          | `self`          |
+
+Use sugar **or** explicit receiver syntax for a method declaration, never both
+for the same method. Static methods are declared with `static` and called via
+the type name (`Counter.new(...)`); static and instance methods may share a
+name.
 
 ## Member access
 

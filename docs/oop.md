@@ -5,7 +5,7 @@
 TSN keeps TypeScript-like syntax and layers a Rust-like semantic model on top of
 it:
 
-- A **class** is data plus behavior: a `struct` with an `impl` block.
+- A **class** is data plus behavior: a `struct` with `impl` blocks.
 - An **interface** is a contract with optional default behavior: a `trait`.
 - **Implementation inheritance is not allowed.** There is no `class ... extends`
   between classes.
@@ -104,44 +104,148 @@ const u2 = User.fromJson(json);
 Rust equivalent: associated functions `User::new(...)`, `User::from_json(...)`
 both returning `Self`; in TSN they are called with `.`.
 
-> **TBD:** exact declaration syntax for named constructors (`constructor name(...)`
-> vs another marker). Invocation is decided as `User.<name>(...)`.
+> **TBD:** declaration syntax for named constructors (`constructor name(...)`
+> vs `static name(): User` returning `Self`). Some drafts use
+> `static new()` + `new Counter()`; that conflicts with the decided
+> `Type.new(...)` invocation. See open questions.
 
 ### Object / array / class instance semantics
 
-Object literals, arrays and class instances are shared reference values:
+Object literals, arrays and class instances are **shared reference values**
+(decided):
 
 - Mutating a field through one reference is visible through all references to
   the same object.
 - Reassigning a variable or parameter only rebinds that local reference; it
   does not change what other references point to.
+- Passing a reference type by value (`value: T`) copies the reference handle
+  (shallow), not a deep clone.
 - `const` prevents reassigning the binding but does not prevent field mutation
   (unless the field is `readonly`).
 
+See [memory.md](memory.md#object--array--class-instance-references) for
+details.
+
+## Methods and receivers
+
+The receiver (`this`) is part of the method signature, not an annotation on the
+method name. This follows Rust's principle that mutability belongs to the
+receiver (`&mut self`), not to the method name.
+
+### Receiver forms
+
+| TSN syntax                | Rust equivalent | Semantics                  |
+| ------------------------- | --------------- | -------------------------- |
+| `method(ref this, ...)`   | `&self`         | Immutable borrow           |
+| `method(mut ref this, ...)` | `&mut self`   | Mutable borrow             |
+| `method(this, ...)`       | `self`          | Move ownership of instance |
+
 ```tsn
-interface User {
-    name: string;
+class User {
+    private name: string;
+
+    // Immutable borrow
+    getName(ref this): string {
+        return this.name;
+    }
+
+    // Mutable borrow
+    setName(mut ref this, name: string): void {
+        this.name = name;
+    }
+
+    // Take ownership
+    consume(this): string {
+        return this.name;
+    }
 }
-
-function mutateUser(u: User): void {
-    u.name = "Mới"; // mutates the shared object -> visible outside
-}
-
-function reassignUser(u: User): void {
-    u = { name: "Khác" }; // only rebinds the local reference
-}
-
-const user: User = { name: "Cũ" };
-
-mutateUser(user);
-console.log(user.name); // "Mới"
-
-reassignUser(user);
-console.log(user.name); // "Mới"
 ```
 
-See [memory.md](memory.md#object--array--class-instance-references) for the
-memory-safety implications and open questions.
+### Receiver sugar (decided)
+
+A short form is allowed for the two borrow receivers:
+
+| Sugar syntax           | Explicit equivalent                | Rust equivalent |
+| ---------------------- | ---------------------------------- | --------------- |
+| `method(...)`          | `method(ref this, ...)`            | `&self`         |
+| `mut method(...)`      | `method(mut ref this, ...)`        | `&mut self`     |
+
+- `method()` defaults to an **immutable receiver** (same as TypeScript
+  ergonomics, Rust borrow semantics).
+- `mut method()` is sugar for a mutable receiver.
+- Move receiver has **no sugar**: it must be written explicitly as
+  `method(this, ...)`.
+- A method must be declared in only one form: sugar and explicit syntax cannot
+  both declare the same method (duplicate declaration error).
+
+```tsn
+class Counter {
+    private value: number;
+
+    constructor() {
+        this.value = 0;
+    }
+
+    // Sugar of getValue(ref this)
+    getValue(): number {
+        return this.value;
+    }
+
+    // Sugar of increment(mut ref this)
+    mut increment(): void {
+        this.value++;
+    }
+
+    // Move receiver (no sugar)
+    consume(this): number {
+        return this.value;
+    }
+}
+```
+
+Usage:
+
+```tsn
+let counter = Counter.new();
+
+let value = counter.getValue();  // immutable borrow
+
+counter.increment();             // mutable borrow
+
+let result = counter.consume();  // moves ownership of counter
+// counter can no longer be used here (compile error)
+```
+
+Compiler checks:
+
+- `getValue()` / `mut increment()` borrow rules follow the receiver mode.
+- Field mutation is only allowed through a mutable receiver (`mut ref this`) or
+  during construction.
+- After a move-receiver call (`consume(this)`), the instance variable cannot be
+  used again.
+
+### Static and instance namespaces (decided)
+
+Static methods and instance methods **may share the same name**, because they
+are resolved by the call receiver and live in separate namespaces:
+
+```tsn
+class Counter {
+    static new(): Counter {
+        return Counter { value: 0 };
+    }
+
+    static reset(counter: mut ref Counter): void {
+        counter.value = 0;
+    }
+
+    reset(): void { ... } // instance method with same name is allowed
+}
+```
+
+- Static call: `Counter.new(...)` (callee is a type name).
+- Instance call: `counter.reset()` (callee is a value).
+- Duplicate declarations within the same namespace remain an error.
 
 ## Interfaces: traits
 
@@ -188,6 +292,8 @@ impl Animal for Dog {
 
 - `interface` maps to a Rust `trait`.
 - A method with a body is a default method (`trait` default method).
+- An interface method with no receiver sugar defaults to an immutable receiver
+  `ref this` (see receiver contracts below).
 - `class Dog implements Animal` maps to `impl Animal for Dog`.
 - A class must implement every interface method that has no default body.
   Default methods may be overridden.
@@ -197,6 +303,46 @@ impl Animal for Dog {
 - Using an interface as a value type requires dynamic dispatch (vtable / fat
   pointer) or monomorphization for generic bounds (implementation detail per
   backend).
+
+### Receiver contracts in interfaces
+
+Interfaces may declare the receiver explicitly:
+
+```tsn
+interface Drawable {
+    draw(ref this): void;
+}
+
+interface Movable {
+    move(mut ref this, x: number, y: number): void;
+}
+
+interface Disposable {
+    dispose(this): void;
+}
+```
+
+Implementation must be **compatible with the receiver contract**:
+
+- `ref this` (or sugar `method()`) implements a `ref this` contract.
+- `mut ref this` (or sugar `mut method()`) implements a `mut ref this`
+  contract.
+- `this` (move) implements a move contract.
+- An immutable-receiver contract cannot be implemented with a mutable receiver,
+  and vice versa; the receiver mode must match the contract. Sugar and explicit
+  forms are equivalent spellings of the same receiver.
+
+```tsn
+class Canvas implements Drawable, Movable {
+    draw(): void {              // OK: sugar for draw(ref this)
+        // ...
+    }
+
+    move(mut ref this, x: number, y: number): void {
+        // ...
+    }
+}
+```
 
 ## Supertraits: interface extends interface
 
@@ -317,18 +463,18 @@ interface Sortable<T> extends Comparable<T> {
 
 ### Supertrait rules
 
-| Rule                                   | Decision                        |
-| -------------------------------------- | ------------------------------- |
-| Multiple supertraits                   | Allowed                         |
-| Circular inheritance                   | Forbidden (compile error)       |
-| Generic supertraits (`extends Foo<T>`) | Allowed                         |
-| Default methods                        | Allowed                         |
-| Field inheritance                      | Not allowed                     |
-| State inheritance                      | Not allowed                     |
+| Rule                                   | Decision                         |
+| -------------------------------------- | -------------------------------- |
+| Multiple supertraits                   | Allowed                          |
+| Circular inheritance                   | Forbidden (compile error)        |
+| Generic supertraits (`extends Foo<T>`) | Allowed                          |
+| Default methods                        | Allowed                          |
+| Field inheritance                      | Not allowed                      |
+| State inheritance                      | Not allowed                      |
 | Method implementation inheritance      | Allowed via default methods only |
-| Override default method                | Allowed                         |
-| Associated types                       | Allowed (syntax TBD)            |
-| `class extends class`                  | Forbidden (compile error)       |
+| Override default method                | Allowed                          |
+| Associated types                       | Allowed (syntax TBD)             |
+| `class extends class`                  | Forbidden (compile error)        |
 
 ### Default method conflicts
 
@@ -465,9 +611,13 @@ impl Car {
 | `constructor(...)`                         | associated fn `Name::new(...) -> Self`           |
 | named constructor `fromJson(...)`          | associated fn `Name::from_json(...) -> Self`     |
 | `User.new(...)` / `User.fromJson(...)`     | `User::new(...)` / `User::from_json(...)`        |
-| method `f(...)`                            | `fn f(&self, ...)` (receiver rules *TBD*)        |
+| `method(ref this, ...)` / `method(...)`    | `fn method(&self, ...)`                          |
+| `method(mut ref this, ...)` / `mut method(...)` | `fn method(&mut self, ...)`                 |
+| `method(this, ...)`                        | `fn method(self, ...)`                           |
+| `static method(...)`                       | associated fn `Type::method(...)`                |
 | `interface I { ... }`                      | `trait I { ... }`                                |
 | interface method with body                 | default trait method                             |
+| interface receiver `ref this` / `mut ref this` / `this` | matching trait method receiver       |
 | `interface A extends B`                    | `trait A: B`                                     |
 | `interface A extends B, C`                 | `trait A: B + C`                                 |
 | `interface A<T> extends B<T>`              | `trait A<T>: B<T>`                               |
@@ -481,30 +631,23 @@ impl Car {
 
 ## Open questions
 
-1. **Reference semantics vs Rust aliasing:** the object/array/class example
-   specifies shared reference mutation (TS-like), while the memory model is
-   Rust-like ownership/borrowing. In particular, a plain `value: User`
-   parameter can mutate the shared object in the example, even though
-   `mut ref` is defined as the only mutable borrow. The exact rule for how
-   `value` / `mov` / `ref` / `mut ref` interact with reference-type instances
-   must be specified before implementing the borrow checker.
-2. **`value: T` on reference types:** does it shallow-copy the reference
-   handle (aliasing the same object, as the `mutateUser` example implies) or
-   deep-clone the object via `Clone`? What requires `Clone` for class/array
-   types?
-3. **Method receiver mutability:** how does a method declare whether it takes
-   `this` as immutable borrow, mutable borrow, or moves `this`? Is field
-   mutation allowed only in `mut` methods? Syntax is *TBD*.
-4. **Named constructor declaration syntax:** invocation is `User.<name>(...)`;
-   declaration form is *TBD*.
-5. **Associated types:** allowed by decision, but syntax and constraints are
-   *TBD*.
-6. **Generic interfaces and dispatch:** syntax for `class C implements I<T>`,
-   monomorphization vs trait objects, and object-safety rules for generic
-   methods/interfaces are *TBD*.
-7. **Object literals and structural typing:** the example uses
+1. **Named constructor declaration syntax:** invocation is `User.<name>(...)`;
+   declaration may be `constructor name(...)` or `static name(): User` returning
+   `Self`. Draft snippets using `static new()` + `new Counter()` conflict with
+   the decided `Type.new(...)` form and need reconciling.
+2. **Object literals and structural typing:** the example uses
    `const user: User = { name: "Cũ" }` with `interface User`. Whether
    interfaces are implemented nominally (`implements`) or structurally for
    object literals (or both) is *TBD*.
-8. **`readonly` with shared references:** is `readonly` enforced through all
+3. **Associated types:** allowed by decision, but syntax and constraints are
+   *TBD*.
+4. **Generic interfaces and dispatch:** syntax for `class C implements I<T>`,
+   monomorphization vs trait objects, and object-safety rules for generic
+   methods/interfaces are *TBD*.
+5. **`readonly` with shared references:** is `readonly` enforced through all
    references/aliases at compile time?
+6. **Static and instance same-name resolution details:** decided allowed;
+   resolution rules on edge cases (shadowing in expressions, interface static
+   methods) remain to be formalized.
+7. **`mut ref this` on interface default methods** and receiver variance for
+   supertrait default methods need compiler-level specification.
