@@ -1,0 +1,28 @@
+# Build outputs
+*.exe
+*.o
+*.obj
+*.ll
+*.bc
+*.pdb
+*.dll
+*.a
+*.so
+*.lib
+
+# Dependencies / caches
+node_modules/
+__pycache__/
+*.pyc
+.venv/
+venv/
+target/
+dist/
+build/
+
+# Editor / OS
+.vscode/
+.idea/
+*.swp
+.DS_Store
+Thumbs.db
