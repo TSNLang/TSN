@@ -1,11 +1,36 @@
-# TSN — TSN Standard Notation
+<div align="center">
+  <img src="resources/logo.png" alt="TSN Logo" width="200"/>
 
-A systems programming language with TypeScript-inspired syntax, compiled to native
-code. This repository is a clean rewrite (`v0.1.0`).
+  # TSN - TSN Standard Notation
 
-- Legacy implementation and history are preserved on the `archive/v1-legacy` branch
-  and old tags (`v0.37.0-fixed-point` … `v0.40.0`).
+  **A recursive acronym: TSN Standard Notation**
+  *Bringing TypeScript-inspired syntax to Systems Programming*
+
+  [![License](https://img.shields.io/badge/License-Apache%202.0-blue.svg)](https://opensource.org/licenses/Apache-2.0)
+  [![Platform](https://img.shields.io/badge/platform-Windows%20%7C%20Linux-blue)](https://github.com/TSNLang/TSN)
+  [![Version](https://img.shields.io/badge/version-0.1.0--indev-orange)](https://github.com/TSNLang/TSN)
+  [![Go](https://img.shields.io/badge/implementation-Go-00ADD8?logo=go&logoColor=white)](https://go.dev)
+
+  *Made with ❤️ in Ho Chi Minh City, Vietnam by [Sao Tin Developers](https://github.com/SaoTin)*
+</div>
+
+---
+
+**TSN** is a systems programming language with TypeScript-inspired syntax, compiled
+to native code. This repository is a clean rewrite (`v0.1.0`).
+
+- Legacy implementation and history are preserved on the
+  [`archive/v1-legacy`](https://github.com/TSNLang/TSN/tree/archive/v1-legacy)
+  branch and old tags (`v0.37.0-fixed-point` … `v0.40.0`).
 - `main` is the new implementation, written in **Go** with pluggable backends.
+
+## 🔁 Rewrite History
+
+- **rw1 — Deno + TypeScript:** abandoned. Deno's APIs were unstable and the
+  project depended on them too heavily.
+- **rw2 — Python:** abandoned. The source code quality was difficult to verify.
+- **rw3 — Go (current):** restarted from scratch in Go — a real compiled
+  language with simple, stable APIs and output we can compare directly.
 
 ## Status (v0.1.0)
 
@@ -121,3 +146,41 @@ automatically if `clang` is not available.
 ## License
 
 Apache License 2.0 — see [LICENSE](LICENSE).
+
+---
+
+## 🌟 Inspired By
+
+TSN stands on the shoulders of giants. We acknowledge these pioneering projects
+that explored TypeScript-to-native compilation:
+
+- **[TypeScriptCompiler](https://github.com/ASDAlexander77/TypeScriptCompiler)** by ASDAlexander77
+- **[tsll](https://github.com/sbip-sg/tsll)** by SBIP-SG
+- **[StaticScript](https://github.com/ovr/StaticScript)** by ovr
+- **[llts](https://github.com/bherbruck/llts)** by bherbruck
+- **[ts-llvm](https://github.com/emillaine/ts-llvm)** by emillaine
+
+---
+
+## 📞 Contact & Community
+
+- **Primary Repository**: [TSNLang/TSN on GitHub](https://github.com/TSNLang/TSN)
+- **Official Mirrors**: [TSNLang/TSN on GitLab](https://gitlab.com/TSNLang/TSN) is an official mirror/archive of the project
+- **Organization**: [Sao Tin Developer](https://github.com/SaoTin)
+- **Issues**: [Report bugs or request features](https://github.com/TSNLang/TSN/issues) on the primary GitHub repository only
+- **Discussions**: [Join the conversation](https://github.com/TSNLang/TSN/discussions) on the primary GitHub repository only
+- **Mirror Policy**: Please do not send issues, pull requests, or other contribution traffic to mirror repositories
+
+---
+
+<div align="center">
+
+  **Made with ❤️ in Ho Chi Minh City, Vietnam**
+
+  *Bringing TypeScript-inspired syntax to Systems Programming*
+
+  ⭐ Star us on GitHub if you find TSN interesting!
+
+  **Note**: TSN is inspired by TypeScript syntax but is an independent project not affiliated with or endorsed by Microsoft or the TypeScript team.
+
+</div>
