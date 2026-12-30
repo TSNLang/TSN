@@ -27,15 +27,24 @@ Language subset supported now:
 - Builtin `println(x)` for `i32`, `i64`, `bool`
 - No scoping leaks: variables are block-scoped; shadowing in inner blocks allowed
 
-Not yet implemented: strings, structs/classes, arrays, generics, casts,
-globals, modules/imports, closures, optimization passes, other backends.
+Not yet implemented: `const`, `console.log`, the remaining `iN` types,
+all `uN`/`fN` types and `number`, strings, structs/classes, arrays, generics,
+casts, globals, modules/imports, closures, optimization passes, other
+backends.
+
+> Note: v0.1 uses the legacy `println` builtin and a reduced primitive set.
+> The target language and the ordered compiler alignment plan are documented in
+> [docs/status.md](docs/status.md).
 
 ## Documentation
 
 - [docs/README.md](docs/README.md) — documentation index
 - [docs/syntax.md](docs/syntax.md) — primitive types, `let`/`const`, parameter modes, member access, `console.log`
-- [docs/oop.md](docs/oop.md) — OOP design: class = struct + impl, interface = trait, supertraits, no implementation inheritance, composition
-- [docs/memory.md](docs/memory.md) — memory safety model (ownership, moves, parameter modes, borrowing, RAII, reference types)
+- [docs/grammar.md](docs/grammar.md) — formal EBNF grammar
+- [docs/oop.md](docs/oop.md) — OOP design: class = struct + impl, interface = trait, supertraits, no implementation inheritance, object literals, generics and dispatch
+- [docs/memory.md](docs/memory.md) — memory safety model (reference-counted handles, ownership, moves, borrowing, RAII, Copy/Clone/destructors)
+- [docs/runtime.md](docs/runtime.md) — C runtime, strings, arrays, `console.log` overloads and formatting
+- [docs/status.md](docs/status.md) — v0.1 compiler gaps and alignment milestones
 
 ## Requirements
 
